@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Optional
 
+from webapp.orders.lights_search import describe_folder
 from webapp.orders.lights_storage import LightsStorageError, list_folder, normalize_path
 
 # So viele Ebenen unter dem gewählten Ordner werden gelesen (z. B. Nacht/LIGHT oder Nacht/LIGHT/B)
@@ -67,6 +68,7 @@ class LightsSummary:
     other_nights: int = 0                       # Lights anderer Nächte, nicht gezählt
     unreadable: list = field(default_factory=list)  # Dateinamen ohne lesbaren Zeitpunkt
     deeper: bool = False                        # es gibt Ordner unter MAX_LEVELS
+    panel: Optional[int] = None                 # Mosaik-Panel laut Ordnername
 
 
 def filter_key(name):
@@ -159,7 +161,7 @@ def match_filterset(filter_name, filtersets):
     return found[0] if len(found) == 1 else None
 
 
-def summarize_lights(path, filtersets, night=None):
+def summarize_lights(path, filtersets, night=None, target=None):
     """Count the lights of a folder by filter and exposure time.
 
     Parameters
@@ -170,6 +172,8 @@ def summarize_lights(path, filtersets, night=None):
         Filter sets of the telescope; the rows follow their order.
     night : datetime.date, optional
         Count only the lights of this evening; without it those of all nights.
+    target : str, optional
+        Object name of the block, to tell it from a panel in the folder name.
 
     Returns
     -------
@@ -200,4 +204,4 @@ def summarize_lights(path, filtersets, night=None):
                                row.filter_name or '', row.exposure_time or 0))
     return LightsSummary(path=path, rows=rows, nights=sorted({light[0] for light in parsed}),
                          skipped=len(names) - len(lights), other_nights=len(parsed) - len(counted),
-                         unreadable=unreadable, deeper=deeper)
+                         unreadable=unreadable, deeper=deeper, panel=describe_folder(path, target).panel)

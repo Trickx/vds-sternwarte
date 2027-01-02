@@ -52,6 +52,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field, replace
+from xml.sax.saxutils import escape  # nosec B406: nur Text maskieren, kein XML lesen
 
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import ParseError
@@ -330,17 +331,46 @@ def _folder_url(base_url, path):
 def _list_webdav(base_url, user, password, path):
     """Ordner per PROPFIND (Depth 1) abfragen; HTTP-Fehler als LightsStorageError."""
     url = _folder_url(base_url, path)
+    return parse_propfind(_webdav_request(url, 'PROPFIND', PROPFIND_BODY, user, password, path), url, path)
+
+
+def _webdav_request(url, method, data, user, password, path):
+    """Send a WebDAV request and return the body of the answer.
+
+    Parameters
+    ----------
+    url : str
+        Address of the request, only http or https.
+    method : str
+        ``PROPFIND`` or ``SEARCH``.
+    data : bytes
+        XML body.
+    user, password : str or None
+        Login; without user the request is sent without authentication.
+    path : str
+        Folder relative to the root of the share, only for messages.
+
+    Returns
+    -------
+    bytes
+        Body of the answer.
+
+    Raises
+    ------
+    LightsStorageError
+        If the server cannot be reached or reports an error.
+    """
     headers = {'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8'}
     if user:
         token = base64.b64encode(f'{user}:{password or ""}'.encode()).decode()
         headers['Authorization'] = f'Basic {token}'
     if urllib.parse.urlsplit(url).scheme.lower() not in ('https', 'http'):
         raise LightsStorageError('WebDAV ist nur über http:// oder https:// möglich.')
-    request = urllib.request.Request(url, data=PROPFIND_BODY, method='PROPFIND', headers=headers)
+    request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         # B310 unterdrückt: Schema ist direkt darüber auf http/https beschränkt
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
-            body = response.read()
+            return response.read()
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
             raise LightsStorageError('Die Nextcloud lehnt die Zugangsdaten ab.') from None
@@ -350,7 +380,60 @@ def _list_webdav(base_url, user, password, path):
     except (urllib.error.URLError, TimeoutError) as exc:
         reason = getattr(exc, 'reason', exc)
         raise LightsStorageError(f'Die Nextcloud ist nicht erreichbar ({reason}).') from None
-    return parse_propfind(body, url, path)
+
+
+def search_folders(root, texts):
+    """Find the folders below a root folder whose name contains one of the texts (WebDAV SEARCH).
+
+    One request for all levels; the result is not cached.
+
+    Parameters
+    ----------
+    root : str
+        Root folder of the share, e.g. ``Astro-Aufnahmen12Zoll_2026``.
+    texts : iterable of str
+        Texts to look for in the folder names.
+
+    Returns
+    -------
+    list of str
+        Paths relative to the root of the share.
+
+    Raises
+    ------
+    LightsStorageError
+        If the storage has no SEARCH (``file://`` or no Nextcloud address) or
+        the request fails.
+    """
+    root = normalize_path(root)
+    check_root_folder(root)
+    config = current_app.config
+    parts = urllib.parse.urlsplit(config.get('LIGHTS_WEBDAV_URL') or '')
+    dav, found, share = parts.path.partition('/dav/files/')
+    if parts.scheme.lower() not in ('https', 'http') or not found or not root:
+        raise LightsStorageError('Die Suche ist hier nicht möglich.')
+    scope = '/files/' + urllib.parse.unquote(share).strip('/') + '/' + root
+    likes = ''.join('<d:like><d:prop><d:displayname/></d:prop>'
+                    f'<d:literal>%{escape(text)}%</d:literal></d:like>' for text in texts)
+    body = ('<?xml version="1.0" encoding="utf-8"?>'
+            '<d:searchrequest xmlns:d="DAV:"><d:basicsearch>'
+            '<d:select><d:prop><d:resourcetype/></d:prop></d:select>'
+            f'<d:from><d:scope><d:href>{escape(scope)}</d:href><d:depth>infinity</d:depth></d:scope></d:from>'
+            f'<d:where><d:and><d:is-collection/><d:or>{likes}</d:or></d:and></d:where>'
+            '<d:orderby/></d:basicsearch></d:searchrequest>').encode()
+    answer = _webdav_request(f'{parts.scheme}://{parts.netloc}{dav}/dav/', 'SEARCH', body,
+                             config.get('LIGHTS_WEBDAV_USER'), config.get('LIGHTS_WEBDAV_PASSWORD'), root)
+    try:
+        tree = safe_fromstring(answer)
+    except (ParseError, DefusedXmlException):
+        raise LightsStorageError('Unerwartete Antwort der Nextcloud.') from None
+    base = urllib.parse.unquote(parts.path).rstrip('/') + '/'
+    paths = []
+    for response in tree.iter(f'{DAV}response'):
+        href = urllib.parse.unquote(urllib.parse.urlsplit(response.findtext(f'{DAV}href') or '').path)
+        if href.startswith(base) and response.find(f'.//{DAV}resourcetype/{DAV}collection') is not None:
+            paths.append(href[len(base):].strip('/'))
+    return paths
 
 
 def _list_local(base_url, path):

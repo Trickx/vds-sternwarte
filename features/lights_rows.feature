@@ -2,6 +2,7 @@ Feature: Aufnahmezeilen aus den Lights ausfüllen
 
   # In der Rückmeldung zählt die App die Lights des gewählten Ordners nach Filter
   # und Belichtungszeit (aus den Dateinamen) und füllt damit die Zeilen des Blocks.
+  # Ohne gewählten Ordner sucht sie die Ordner der Nacht (Datum im Ordnernamen).
   # In Dateinamen steht NIGHT für die Nacht des Antrags (vorgestern), MORNING für den Tag danach.
   Background:
     Given the following users are registered:
@@ -61,6 +62,40 @@ Feature: Aufnahmezeilen aus den Lights ausfüllen
     And the lights preview shows "kein Aufnahmezeitpunkt steht: 1"
 
   @db
+  Scenario: Den einzigen Ordner der Nacht mit dem Objektnamen direkt lesen
+    Given the lights share has the files:
+      | file                                                              |
+      | Archiv/m-42_JT/NIGHT/LIGHT/x_NIGHT_21-54-07_180.00_L_0001.fits    |
+      | Archiv/M421_JT/NIGHT/LIGHT/x_NIGHT_21-54-07_180.00_L_0001.fits    |
+      | Archiv/M42_JT/MORNING/LIGHT/x_MORNING_21-54-07_180.00_L_0001.fits |
+    When I login as "joe@test.com" with password "JoePass1!"
+    And I search the lights of the night for "M 42" and "Testteleskop"
+    Then the lights preview shows "Archiv/m-42_JT/NIGHT"
+    And the lights preview shows the rows:
+      | filter | filterset | count | seconds |
+      | L      | L-1       | 1     | 180     |
+
+  @db
+  Scenario: Ein freigegebener Ordner, den es nicht mehr gibt, stört die Suche nicht
+    Given the lights share has the files:
+      | file                                                          |
+      | Archiv/M42_JT/NIGHT/LIGHT/x_NIGHT_21-54-07_180.00_L_0001.fits |
+      | Privat/M42_JT/NIGHT/LIGHT/x_NIGHT_21-54-07_180.00_L_0001.fits |
+    And only the lights folders "Archiv, Entfernt" are released
+    When I login as "joe@test.com" with password "JoePass1!"
+    And I search the lights of the night for "M 42" and "Testteleskop"
+    Then the lights preview shows "Archiv/M42_JT/NIGHT"
+    And the lights preview shows the rows:
+      | filter | filterset | count | seconds |
+      | L      | L-1       | 1     | 180     |
+
+  @db
+  Scenario: Kein Ordner zur Nacht
+    When I login as "joe@test.com" with password "JoePass1!"
+    And I search the lights of the night for "M 42" and "Testteleskop"
+    Then the lights preview shows "wurde kein Lights-Ordner gefunden"
+
+  @db
   Scenario Outline: Teleskop des Antrags mit dem Lights-Ordner vergleichen
     Given the observatory "Hakos" has the telescope "<telescope>" with the filterset "L-1"
     And the lights share has the files:
@@ -104,3 +139,19 @@ Feature: Aufnahmezeilen aus den Lights ausfüllen
       | Ha (6nm)  | 1     | 300     |
       | OIII (6nm) | 1    | 60      |
       | None      | 1     | 30      |
+
+  @db
+  Scenario: Mehrere Ordner der Nacht im Browser auswählen, je Ordner ein Block
+    Given the lights share has the files:
+      | file                                                                   |
+      | Archiv/M42_Feld1_JT/NIGHT/LIGHT/M 42_NIGHT_21-54-07_180.00_L_0001.fits |
+      | Archiv/M42_Feld2_JT/NIGHT/LIGHT/M 42_NIGHT_22-54-07_300.00_L_0001.fits |
+      | Archiv/M31_XY/NIGHT/LIGHT/M 31_NIGHT_23-54-07_60.00_L_0001.fits        |
+    When I login in the browser as "joe@test.com" with password "JoePass1!"
+    And I open the feedback of the last Antrag in the browser
+    And I fill the first block from the preselected folders of the night in the browser
+    And I complete the feedback in the browser
+    Then the feedback of the last Antrag has the blocks:
+      | block | panel | lights_path                | target | seconds |
+      | 1     | 1     | Archiv/M42_Feld1_JT/NIGHT  | M 42   | 180     |
+      | 2     | 2     | Archiv/M42_Feld2_JT/NIGHT  | M 42   | 300     |

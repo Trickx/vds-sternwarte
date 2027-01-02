@@ -1,14 +1,32 @@
 {# Fragment: Vorschau "Aus Lights ausfüllen" (wird in #lights-fill-body geladen).
-   Entweder eine Meldung oder die Zeilen des Ordners.
+   Entweder eine Meldung, die Auswahl der Ordner einer Nacht oder je Ordner die Zeilen.
    lights-fill.js übernimmt sie aus den data-Attributen. #}
 {% if error %}
 <div class="alert alert-warning mb-0">{{ error }}</div>
+{% elif folders %}
+<p>In der Nacht vom {{ night.strftime('%d.%m.%Y') }} gibt es mehrere passende Ordner oder keinen mit dem
+   Objektnamen. Bitte auswählen, welche Ordner zu diesem Block gehören:</p>
+{% for folder in folders %}
+<div class="form-check">
+    <input class="form-check-input lights-choice" type="checkbox" id="lights-choice-{{ loop.index }}"
+           value="{{ folder.path }}"{{ ' checked' if folder.has_target }}>
+    <label class="form-check-label text-break" for="lights-choice-{{ loop.index }}">{{ folder.path }}</label>
+</div>
+{% endfor %}
+<button type="button" class="btn btn-primary btn-sm mt-3 lights-choose">Ausgewählte Ordner lesen</button>
 {% else %}
-<section class="lights-folder mb-3" data-path="{{ summary.path }}">
+{% if summaries | length > 1 %}
+<div class="alert alert-info py-2">
+    Der erste Ordner füllt diesen Block, für jeden weiteren wird eine Kopie des Blocks angelegt.
+    Objekt und Koordinaten der Kopien bitte prüfen.
+</div>
+{% endif %}
+{% for summary in summaries %}
+<section class="lights-folder mb-3" data-path="{{ summary.path }}" data-panel="{{ summary.panel or '' }}">
 <p class="mb-2 text-break">
-    <strong>{{ summary.path }}</strong>
+    <strong>{{ summary.path }}</strong>{% if summary.panel %} · Panel {{ summary.panel }}{% endif %}
 </p>
-{% if other_telescope %}
+{% if summary.path in other_paths %}
 <div class="alert alert-warning py-2">
     Das Teleskop „{{ telescope.name }}“ wurde im Lights-Ordner „{{ summary.path.split('/')[0] }}“
     nicht gefunden. Bitte den Ordner prüfen. Das Teleskop der Rückmeldung bleibt unverändert.
@@ -67,4 +85,5 @@
 <p class="small text-muted mb-1">Nicht gezählt, weil aussortiert oder Kalibrierung (BAD, STACK, DARK, FLAT …): {{ summary.skipped }}</p>
 {% endif %}
 </section>
+{% endfor %}
 {% endif %}

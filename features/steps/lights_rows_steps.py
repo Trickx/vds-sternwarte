@@ -75,6 +75,12 @@ def preview_lights_of_night(context, path, telescope):
     _preview(context, _dates(path), telescope, night=_dates('NIGHT'))
 
 
+@when(u'I search the lights of the night for "{target}" and "{telescope}"')
+def search_lights_of_night(context, target, telescope):
+    """Vorschau ohne Ordner: die App sucht die Ordner der Nacht."""
+    _preview(context, '', telescope, night=_dates('NIGHT'), target=target)
+
+
 @then(u'the lights preview shows the rows:')
 def preview_shows_rows(context):
     """Filter, Filterset, Anzahl und Belichtungszeit aller Zeilen der Vorschau, in dieser Reihenfolge."""
@@ -123,6 +129,26 @@ def fill_block_in_browser(context, path):
     d.find_element(By.CSS_SELECTOR, '.lights-fill').click()
     wait.until(EC.element_to_be_clickable((By.ID, 'lights-fill-apply'))).click()
     wait.until(EC.invisibility_of_element_located((By.ID, 'lights-fill-modal')))
+
+
+@when(u'I fill the first block from the preselected folders of the night in the browser')
+def fill_block_from_search_in_browser(context):
+    """Ohne Ordner suchen, die vorausgewählten Ordner lesen und übernehmen."""
+    d = context.driver
+    wait = WebDriverWait(d, 10)
+    d.find_element(By.CSS_SELECTOR, '.lights-fill').click()
+    wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, '.lights-choose'))).click()
+    wait.until(EC.element_to_be_clickable((By.ID, 'lights-fill-apply'))).click()
+    wait.until(EC.invisibility_of_element_located((By.ID, 'lights-fill-modal')))
+
+
+@then(u'the feedback of the last Antrag has the blocks:')
+def feedback_has_blocks(context):
+    """Block, Panel, Lights-Ordner, Objekt und Belichtungszeit der gespeicherten Zeilen."""
+    actual = [[str(p.block_no), str(p.mosaic_panel), p.lights_path, p.target, str(p.exposure_time)]
+              for p in _last_feedback(context).positions]
+    expected = [[_dates(cell) for cell in row.cells] for row in context.table]
+    assert actual == expected, f'Gespeichert: {actual}, erwartet: {expected}'
 
 
 @when(u'I complete the feedback in the browser')

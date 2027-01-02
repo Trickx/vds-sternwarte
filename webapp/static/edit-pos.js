@@ -426,15 +426,21 @@ document.getElementById('move-down')?.addEventListener('click', () => {
   moveBlockDown(b); setActive(b); renumberAllBlocks();
 });
 
-document.getElementById('copy-active')?.addEventListener('click', () => {
-  const b = getActiveBlock(); if (!b) return;
-  const clone = deepCloneBlock(b);
-  b.after(clone);
+// Kopie eines Blocks dahinter einfügen und aktivieren (auch für lights-fill.js)
+function insertBlockCopy(block) {
+  const clone = deepCloneBlock(block);
+  block.after(clone);
   registerTelescopeBoxListeners(clone);
   setActive(clone);
   updateBlockMoveButtons();
   renumberAllBlocks();
   renumberRowsInAllBlocks();
+  return clone;
+}
+
+document.getElementById('copy-active')?.addEventListener('click', () => {
+  const b = getActiveBlock(); if (!b) return;
+  insertBlockCopy(b);
 });
 
 document.getElementById('add-new')?.addEventListener('click', () => {
