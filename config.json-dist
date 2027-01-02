@@ -25,6 +25,12 @@
 	"LIGHTS_WEBDAV_PASSWORD": "NEXTCLOUD_APP_PASSWORD",
 	"LIGHTS_CACHE_SECONDS": 3600,
 	"LIGHTS_CACHE_MAX_ENTRIES": 500,
+	"LIGHTS_ROOT_FOLDERS": [
+		"Astro-Aufnahmen 12 Zoll Newton",
+		"Astro-Aufnahmen Tak 160ED",
+		"Astro-Aufnahmen12Zoll_2026",
+		"AstroAufnahmenTak160ED_2026"
+	],
 	"LIGHTS_BROWSE_URL": "",
 	"LOG_LEVEL": "INFO",
 	"LOG_LEVELS": {

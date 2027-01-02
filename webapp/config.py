@@ -52,6 +52,8 @@ class Config:
     LIGHTS_WEBDAV_PASSWORD = config.get('LIGHTS_WEBDAV_PASSWORD')
     LIGHTS_CACHE_SECONDS = int(config.get('LIGHTS_CACHE_SECONDS', 3600))
     LIGHTS_CACHE_MAX_ENTRIES = int(config.get('LIGHTS_CACHE_MAX_ENTRIES', 500))
+    # freigegebene Ordner im Wurzelordner der Lights; leer: alle (siehe lights_storage.py)
+    LIGHTS_ROOT_FOLDERS = config.get('LIGHTS_ROOT_FOLDERS', [])
     # Anfang der Links zur Nextcloud-Dateiansicht; leer: Lights-Pfade ohne Link
     LIGHTS_BROWSE_URL = config.get('LIGHTS_BROWSE_URL')
     # Logging (siehe webapp/logging_setup.py): Standard-Level und Level je Komponente (Logger-Name)

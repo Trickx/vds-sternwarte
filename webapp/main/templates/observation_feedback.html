@@ -100,9 +100,29 @@
     </div>
   </div>
 </div>
+
+<!-- Aufnahmezeilen eines Blocks aus den Lights ausfüllen: Vorschau (lights-fill.js) -->
+<div class="modal fade" id="lights-fill-modal" tabindex="-1" aria-labelledby="lights-fill-title" aria-hidden="true"
+     data-url="{{ url_for('orders.lights_rows') }}" data-night="{{ feedback.request_date.strftime('%Y-%m-%d') }}">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="lights-fill-title">Aus Lights ausfüllen</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+      </div>
+      <div class="modal-body" id="lights-fill-body"></div>
+      <div class="modal-footer flex-nowrap">
+        <small class="text-muted me-auto">Ersetzt die Aufnahmezeilen dieses Blocks. Gespeichert wird erst mit „Rückmeldung abschließen“.</small>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Abbrechen</button>
+        <button type="button" class="btn btn-primary" id="lights-fill-apply" disabled>Übernehmen</button>
+      </div>
+    </div>
+  </div>
+</div>
 </form>
 
 <script src="{{ url_for('static', filename='edit-pos.js') }}"></script>
+<script src="{{ url_for('static', filename='lights-fill.js') }}"></script>
 
 <script>
 /* ===================== Lights-Ordner auswählen ===================== */

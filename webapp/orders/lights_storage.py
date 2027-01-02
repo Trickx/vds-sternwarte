@@ -15,6 +15,9 @@ Konfiguration (config.json oder Umgebungsvariablen mit Präfix FLASK_):
     LIGHTS_WEBDAV_PASSWORD  Nextcloud-App-Passwort (nur Leserechte)
     LIGHTS_CACHE_SECONDS    Gültigkeit eines Ordnerinhalts im Cache in Sekunden (Standard 3600)
     LIGHTS_CACHE_MAX_ENTRIES  Höchstzahl der Ordner im Cache (Standard 500)
+    LIGHTS_ROOT_FOLDERS     Liste der Ordner im Wurzelordner, die angezeigt und
+                            gespeichert werden dürfen, z. B. ["Astro-Aufnahmen12Zoll_2026"];
+                            leer oder nicht gesetzt: alle Ordner
     LIGHTS_BROWSE_URL       Anfang der Links zur Nextcloud-Dateiansicht, z. B.
                             https://nextcloud.example/apps/files/?dir=/<ordner>/;
                             leer: Lights-Pfade ohne Link
@@ -41,13 +44,14 @@ solange die Struktur nicht verändert wird.
 import base64
 import logging
 import os
+import re
 import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import ParseError
@@ -91,8 +95,13 @@ class FolderListing:
     folders: list = field(default_factory=list)
     # Dateien je Unterordner (alle Dateitypen); fehlt, wenn die Nextcloud keine Zahl liefert
     folder_files: dict = field(default_factory=dict)
-    fits_count: int = 0
+    fits_names: list = field(default_factory=list)  # Namen der FITS-Dateien direkt im Ordner
     other_count: int = 0
+
+    @property
+    def fits_count(self):
+        """Anzahl der FITS-Dateien direkt im Ordner."""
+        return len(self.fits_names)
 
 
 def browse_url(path):
@@ -131,9 +140,69 @@ def normalize_path(path):
     return '/'.join(parts)
 
 
+def root_folders():
+    """Freigegebene Ordner im Wurzelordner (LIGHTS_ROOT_FOLDERS); leer heißt: alle.
+
+    Wird bei jedem Aufruf aus der Konfiguration gelesen. Eine Liste oder ein
+    Text mit Kommas als Trennzeichen (z. B. aus einer Umgebungsvariablen).
+    """
+    value = current_app.config.get('LIGHTS_ROOT_FOLDERS') or []
+    if isinstance(value, str):
+        value = value.split(',')
+    return [name.strip() for name in value if name and name.strip()]
+
+
+def check_root_folder(path):
+    """LightsStorageError, wenn ein bereinigter Pfad nicht in einem freigegebenen Ordner liegt.
+
+    Der Wurzelordner selbst (leerer Pfad) ist immer erlaubt; ohne LIGHTS_ROOT_FOLDERS
+    sind alle Pfade erlaubt.
+    """
+    allowed = root_folders()
+    if allowed and path and path.split('/')[0] not in allowed:
+        raise LightsStorageError(f'Der Ordner „{path.split("/")[0]}“ ist nicht freigegeben.')
+
+
+def telescope_in_path(telescope, path):
+    """Return whether the root folder of a lights path belongs to a telescope.
+
+    The numbers in the names are compared (aperture), e.g. ``TS 12" Newton-Astrograph``
+    with ``Astro-Aufnahmen12Zoll_2026`` or ``Takahashi Epsilon 160ED`` with
+    ``AstroAufnahmenTak160ED_2026``. This is only a check, the telescope is
+    always the one of the request.
+
+    Parameters
+    ----------
+    telescope : Telescope
+        Telescope of the block.
+    path : str
+        Folder relative to the root of the lights share.
+
+    Returns
+    -------
+    bool
+        ``False`` also if the name of the telescope contains no number.
+    """
+    root = normalize_path(path).split('/')[0]
+    return bool(set(re.findall(r'\d+', telescope.name)) & set(re.findall(r'\d+', root)))
+
+
+def _only_root_folders(listing):
+    """Im Wurzelordner nur die freigegebenen Ordner zeigen; Kopie, der Cache bleibt unverändert."""
+    allowed = root_folders()
+    if not allowed or listing.path:
+        return listing
+    return replace(listing, folders=[name for name in listing.folders if name in allowed])
+
+
 def list_folder(path=''):
-    """Unterordner und Anzahl FITS-Dateien eines Ordners liefern."""
+    """Unterordner und FITS-Dateien eines Ordners liefern.
+
+    Mit LIGHTS_ROOT_FOLDERS zeigt der Wurzelordner nur die freigegebenen Ordner,
+    und andere Pfade werden abgelehnt.
+    """
     path = normalize_path(path)
+    check_root_folder(path)
     config = current_app.config
     url = config.get('LIGHTS_WEBDAV_URL')
     if not url:
@@ -152,7 +221,7 @@ def list_folder(path=''):
     cached = _cache.get(key)
     if cached and time.monotonic() - cached[0] < ttl:
         _cache_log.debug('Treffer /%s', path)
-        return cached[1]
+        return _only_root_folders(cached[1])
     try:
         if scheme == 'file':
             listing = _list_local(url, path)
@@ -168,7 +237,7 @@ def list_folder(path=''):
         _cache_log.info('Obergrenze von %d Einträgen erreicht, '
                         '%d ältere Einträge verdrängt', max_entries, evicted)
     log_cache_stats()  # Größe ändert sich nur hier, nicht bei Treffern
-    return listing
+    return _only_root_folders(listing)
 
 
 def _store(key, listing, ttl, max_entries):
@@ -239,7 +308,7 @@ def _classify(listing, name, is_dir):
     if is_dir:
         listing.folders.append(name)
     elif name.lower().endswith(FITS_EXT):
-        listing.fits_count += 1
+        listing.fits_names.append(name)
     else:
         listing.other_count += 1
 

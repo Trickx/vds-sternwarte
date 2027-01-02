@@ -33,7 +33,7 @@ from webapp.orders.coordinates import (
 )
 from webapp.orders.feedbackform import FeedbackForm, FeedbackPositionForm
 from webapp.orders.feedbackservice import POSITION_COLUMNS
-from webapp.orders.lights_storage import LightsStorageError, normalize_path
+from webapp.orders.lights_storage import LightsStorageError, check_root_folder, normalize_path
 from webapp.orders.orderservices import catalogue_query
 from webapp.users.utils import role_required
 
@@ -166,9 +166,27 @@ def build_feedback_form(feedback):
 
     return form, telescopes, filters
 
-def validate_feedback_changes(form, telescopes, filters):
+def validate_feedback_changes(form, telescopes, filters, feedback):
+    """Check the exposure rows before saving; messages are added to the form.
+
+    Parameters
+    ----------
+    form : FeedbackForm
+        The submitted form.
+    telescopes, filters : dict
+        Telescopes and filter sets by id.
+    feedback : ObservationRequest
+        Stored feedback. Its lights folders stay valid even if they are not in
+        ``LIGHTS_ROOT_FOLDERS`` (any more), so that old feedback can be corrected.
+
+    Returns
+    -------
+    bool
+        ``True`` if all rows are valid.
+    """
     valid = True
-    
+    stored_paths = {position.lights_path for position in feedback.positions}
+
     if not form.positions:
         form.confirm.errors.append(
             'Bitte mindestens eine Aufnahmezeile angeben.'
@@ -177,7 +195,9 @@ def validate_feedback_changes(form, telescopes, filters):
 
     for row in form.positions:
         try:
-            normalize_path(row.lights_path.data)
+            lights_path = normalize_path(row.lights_path.data)
+            if lights_path not in stored_paths:
+                check_root_folder(lights_path)
         except LightsStorageError:
             form.confirm.errors.append(
                 f'Ungültiger Lights-Ordner: {row.lights_path.data}'
@@ -364,6 +384,7 @@ def observation_feedback(feedback_id):
                         form,
                         telescopes,
                         filters,
+                        feedback,
                     )
                     if changed
                     else True
@@ -457,7 +478,7 @@ def edit_observation_feedback(feedback_id):
             form.matches_request.data = 'no'
 
             if form.validate_on_submit():
-                if validate_feedback_changes(form, telescopes, filters):
+                if validate_feedback_changes(form, telescopes, filters, feedback):
                     save_feedback(feedback, form)
 
                     flash(

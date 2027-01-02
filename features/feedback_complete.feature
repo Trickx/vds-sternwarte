@@ -62,3 +62,12 @@ Feature: Beobachtungsrückmeldung abschließen
       | M42         |
     Then the feedback of the last Antrag is completed
     And the first row of the feedback has the coordinates "05:35:16.80 -05:23:24.00" from "user"
+
+  @db
+  Scenario: Gespeicherter Lights-Ordner bleibt beim Korrigieren erlaubt, ein neuer muss freigegeben sein
+    When I complete the feedback of the last Antrag with:
+      | lights_path |
+      | Alt/M42     |
+    Given only the lights folders "Neu" are released
+    Then correcting the feedback with the lights path "Alt/M42" is accepted
+    And correcting the feedback with the lights path "Privat/M42" is rejected

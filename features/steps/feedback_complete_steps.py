@@ -27,6 +27,14 @@ def complete_feedback(context):
     target_coordinates und in den versteckten Feldern ra_h … dec_s).
     """
     feedback = _feedback(context)
+    data = _form_data(feedback, context.table[0].as_dict())
+    context.response = context.client.post(f'/feedback/{feedback.id}', data=data)
+    assert context.response.status_code == 302, (
+        f'Abschließen ergab {context.response.status_code} statt Weiterleitung')
+
+
+def _form_data(feedback, first_row):
+    """Formulardaten der Rückmeldung; ``first_row`` ersetzt Felder der ersten Zeile."""
     data = {'action': 'complete', 'confirm': 'y'}
     for index, position in enumerate(feedback.positions):
         prefix = f'positions-{index}-'
@@ -44,12 +52,22 @@ def complete_feedback(context):
             data[prefix + 'target_coordinates'] = format_coordinates(position.ra_deg, position.dec_deg)
             for name, value in coordinate_parts(position.ra_deg, position.dec_deg).items():
                 data[prefix + name] = value
-    for name, value in context.table[0].as_dict().items():
+    for name, value in first_row.items():
         data[f'positions-0-{name}'] = value
+    return data
 
-    context.response = context.client.post(f'/feedback/{feedback.id}', data=data)
-    assert context.response.status_code == 302, (
-        f'Abschließen ergab {context.response.status_code} statt Weiterleitung')
+
+@then(u'correcting the feedback with the lights path "{path}" is {result}')
+def correct_lights_path(context, path, result):
+    """Abgeschlossene Rückmeldung mit diesem Lights-Ordner korrigieren (``accepted`` oder ``rejected``)."""
+    feedback = _feedback(context)
+    response = context.client.post(f'/feedback/{feedback.id}/edit',
+                                   data=_form_data(feedback, {'lights_path': path}))
+    if result == 'accepted':
+        assert response.status_code == 302, response.status_code
+    else:
+        assert response.status_code == 200, response.status_code
+        assert f'Ungültiger Lights-Ordner: {path}' in response.get_data(as_text=True)
 
 
 @then(u'the feedback form "{page}" shows the id of the last Antrag and "{state}" in the heading')

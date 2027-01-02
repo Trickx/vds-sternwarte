@@ -18,6 +18,7 @@
 | /feedback/&lt;int:feedback_id&gt;/cancel | POST | [orders/routes/feedback.py](../webapp/orders/routes/feedback.py) | orders.cancel_observation_feedback | – |
 | /feedback/&lt;int:feedback_id&gt;/edit | GET,POST | [orders/routes/feedback.py](../webapp/orders/routes/feedback.py) | orders.edit_observation_feedback | [main/templates/observation_feedback.html](../webapp/main/templates/observation_feedback.html) |
 | /feedback/lights_folders | GET | [orders/routes/lights_folders.py](../webapp/orders/routes/lights_folders.py) | orders.lights_folders | [orders/templates/_lights_folders.html](../webapp/orders/templates/_lights_folders.html) |
+| /feedback/lights_rows | GET | [orders/routes/lights_folders.py](../webapp/orders/routes/lights_folders.py) | orders.lights_rows | [orders/templates/_lights_rows.html](../webapp/orders/templates/_lights_rows.html) |
 | /gast | GET | [main/routes/gast.py](../webapp/main/routes/gast.py) | main.gast | [main/templates/gast.html](../webapp/main/templates/gast.html) |
 | /gast/approve | POST | [main/routes/gast.py](../webapp/main/routes/gast.py) | main.gast_approve | – |
 | /gast/delete | POST | [main/routes/gast.py](../webapp/main/routes/gast.py) | main.gast_delete | – |
